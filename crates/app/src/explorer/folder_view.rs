@@ -22,6 +22,8 @@
 //! - A folder with no view of its own remembered that would open in Details opens in Icons when
 //!   its listing is mostly pictures and videos (#916), as File Explorer's Pictures and Videos
 //!   folders do. Decided once, from the listing that came anyway; a view picked there wins.
+//! - A folder with no view of its own remembered whose items are all pictures and videos, and
+//!   which holds no subfolders, opens in Photos; a view picked there wins.
 //! - New defaults in Settings reach tabs showing a folder without a remembered view; remembered
 //!   folders keep theirs. "Reset folder views" puts tabs showing a remembered view back on the
 //!   defaults.
@@ -74,8 +76,8 @@ pub(super) enum DefaultsPolicy {
     Keep,
     /// The folder shows its own default sort (Downloads): the view follows, the sort stays.
     KeepSort,
-    /// The folder shows in icons for its pictures and videos (#916): the sort follows, the view
-    /// stays.
+    /// The folder shows in icons or photos for its pictures and videos (#916): the sort follows,
+    /// the view stays.
     KeepView,
 }
 
@@ -93,10 +95,10 @@ pub(super) struct State {
     applied: bool,
     /// The current sort is the Downloads default (newest first): nothing remembered or picked
     downloads: bool,
-    /// The folder shows in icons because it is mostly pictures and videos (#916)
+    /// The folder shows in icons or photos because it is pictures and videos (#916)
     media: bool,
-    /// The listing of the folder being opened is still to say whether it is mostly pictures and
-    /// videos: nothing of its own was remembered and it would open in Details
+    /// The listing of the folder being opened is still to say whether it is pictures and videos:
+    /// nothing of its own was remembered and it would open in Details or Icons
     media_check: bool,
     /// `FolderViewStore::resets` last seen
     resets: u64,
@@ -303,7 +305,7 @@ impl Explorer {
         state.applied = resolved.is_some() && !downloads;
         state.downloads = downloads;
         state.media = false;
-        state.media_check = !own_view && view == ViewMode::Details;
+        state.media_check = !own_view && matches!(view, ViewMode::Details | ViewMode::Icons);
         state.picked = picked;
         state.own = resolved.filter(|r| r.own).map_or_default(|r| r.view.picked);
         (sort, view, icons)
@@ -381,8 +383,9 @@ impl Explorer {
     }
 
     /// The listing of the folder shown is complete: one opened with nothing of its own
-    /// remembered, that would show in Details, shows in Icons when it is mostly pictures and
-    /// videos (#916). Decided once per opening, from the listing already in hand.
+    /// remembered shows in Photos when its files are all pictures and videos, or in Icons when
+    /// it would show in Details and it is mostly pictures and videos (#916). Decided once per
+    /// opening, from the listing already in hand.
     pub(super) fn folder_view_on_listed(&mut self, cx: &mut Context<Self>) {
         if !self.folder_view.media_check || self.pending.is_some() {
             return;
@@ -391,15 +394,20 @@ impl Explorer {
             return;
         };
         self.folder_view.media_check = false;
-        if !self.folder_view.enabled
-            || self.search.mode
-            || self.view_mode != ViewMode::Details
-            || !arke_core::filetype::mostly_media(&model.entries)
-        {
+        if !self.folder_view.enabled || self.search.mode {
             return;
         }
-        self.folder_view.media = true;
-        self.set_view_mode(ViewMode::Icons, cx);
+        if arke_core::filetype::all_media(&model.entries) {
+            self.folder_view.media = true;
+            self.set_view_mode(ViewMode::Photos, cx);
+            return;
+        }
+        if self.view_mode == ViewMode::Details
+            && arke_core::filetype::mostly_media(&model.entries)
+        {
+            self.folder_view.media = true;
+            self.set_view_mode(ViewMode::Icons, cx);
+        }
     }
 
     /// The user picked a view or sort: remember it for the folder shown.
