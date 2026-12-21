@@ -1583,6 +1583,74 @@ fn folders_show_the_pictures_they_hold(cx: &mut TestAppContext) {
     assert!(!cached(r"C:\album324\Tune\a.png"));
 }
 
+/// A folder holding only folders borrows the picture of the first of its subfolders that holds
+/// one (File Explorer's name order), and one level deeper likewise: a book whose pages sit in a
+/// folder of their own is not bare either. Each folder looked into costs one listing; a picture
+/// three levels down is still out of reach, and its folder is never read for it.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_folder_of_only_folders_borrows_two_levels_down(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    let plain = |name: &str| Entry::new(name, EntryKind::Dir, 0, None, 0x10);
+    fs.insert_dir(
+        r"C:\depth2",
+        vec![plain("Borrow"), plain("Box"), plain("Far")],
+    );
+    fs.insert_dir(r"C:\depth2\Borrow", vec![plain("Snap")]);
+    fs.insert_dir(r"C:\depth2\Borrow\Snap", vec![file("b.png", 100)]);
+    fs.insert_dir(r"C:\depth2\Box", vec![plain("Deep")]);
+    fs.insert_dir(r"C:\depth2\Box\Deep", vec![plain("Inner")]);
+    fs.insert_dir(r"C:\depth2\Box\Deep\Inner", vec![file("a.png", 100)]);
+    fs.insert_dir(r"C:\depth2\Far", vec![plain("A")]);
+    fs.insert_dir(r"C:\depth2\Far\A", vec![plain("B")]);
+    fs.insert_dir(r"C:\depth2\Far\A\B", vec![plain("C")]);
+    fs.insert_dir(r"C:\depth2\Far\A\B\C", vec![file("c.png", 100)]);
+    fs.set_content(r"C:\depth2\Borrow\Snap\b.png", png_bytes(60, 40));
+    fs.set_content(r"C:\depth2\Box\Deep\Inner\a.png", png_bytes(60, 40));
+    fs.set_content(r"C:\depth2\Far\A\B\C\c.png", png_bytes(60, 40));
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, Arc::clone(&fs), shell, r"C:\depth2");
+    wait_until(cx, &view, "load", loaded(r"C:\depth2"));
+
+    cx.simulate_keystrokes("ctrl-shift-2");
+    draw_until(cx, "the borrowed pictures", |cx| {
+        view.update(cx, |v, cx| v.media.read(cx).loaded().len()) == 2
+    });
+    draw_frames(cx, 20);
+    let mut borrowed: Vec<String> = view
+        .update(cx, |v, cx| v.media.read(cx).loaded())
+        .into_iter()
+        .map(|(path, _)| path.display().to_string())
+        .collect();
+    borrowed.sort();
+    assert_eq!(
+        borrowed,
+        [
+            r"C:\depth2\Borrow".to_string(),
+            r"C:\depth2\Box".to_string(),
+        ],
+        "Borrow at depth 1, Box at depth 2, Far still bare"
+    );
+    assert_eq!(
+        picture_reads("C:\\depth2"),
+        [
+            PathBuf::from(r"C:\depth2\Borrow"),
+            PathBuf::from(r"C:\depth2\Borrow\Snap"),
+            PathBuf::from(r"C:\depth2\Box"),
+            PathBuf::from(r"C:\depth2\Box\Deep"),
+            PathBuf::from(r"C:\depth2\Box\Deep\Inner"),
+            PathBuf::from(r"C:\depth2\Far"),
+            PathBuf::from(r"C:\depth2\Far\A"),
+            PathBuf::from(r"C:\depth2\Far\A\B"),
+        ],
+        "Far stops at B: the C listing is never read for it"
+    );
+    assert!(
+        cx.debug_bounds("folder-pictures").is_some(),
+        "drawn on the folder's icon"
+    );
+}
+
 /// #1001: a folder of videos shows a frame on its icon, made by Windows like the grid's; a video
 /// Windows has no frame for is passed over for the next one.
 #[gpui::test]

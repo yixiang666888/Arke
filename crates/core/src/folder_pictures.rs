@@ -73,11 +73,11 @@ pub fn is_video(entry: &Entry) -> bool {
 }
 
 /// A print's place on the folder icon, in sixteenths of its side: left, top, right, bottom. The
-/// folder's front flap (see `folder-lg-front.svg`) starts at 6.3, so the top of a print shows
-/// above it; the rest is under the flap. The folder's back spans 1.5 to 14.5 across and starts at
-/// 2.3 (its tab), so a print spanning the same sides is as wide as the folder and rises a little
-/// above its top, as a paper tucked into a folder does: large enough to make out what it shows
-/// (#1001).
+/// folder's front flap (see `folder-lg-front.svg`) starts at 8.91, so 85 % of a print shows
+/// above it and the rest — 15 % — is under the flap. The folder's back spans 1.5 to 14.5 across
+/// and starts at 2.3 (its tab), so a print spanning the same sides is as wide as the folder and
+/// rises a little above its top, as a paper tucked into a folder does: large enough to make out
+/// what it shows (#1001).
 type Slot = [f32; 4];
 
 /// The picture, spanning the folder's back from side to side.

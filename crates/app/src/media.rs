@@ -509,7 +509,14 @@ const DEVICE_PX: u32 = 384;
 /// its picture is kept under in the thumbnail cache: raised when the layout changes, so a picture
 /// kept on disk by an older version isn't shown. 0 was #324's smaller prints; 1 the bigger ones
 /// that videos may show in (#1001); 2 a single picture; 3 the print as wide as the folder.
-const FOLDER_PICTURES_LAYOUT: u64 = 3;
+/// 4 the picture may be borrowed from a subfolder.
+const FOLDER_PICTURES_LAYOUT: u64 = 4;
+
+/// How many of a folder's subfolders at each level are looked into when the folder holds no
+/// picture of its own: at most this many per level, in File Explorer's name order, two levels
+/// deep, stopping at the first that yields a picture. Bounds what an icon costs: one listing per
+/// folder looked into, and never a listing deeper than that.
+const FOLDER_PICTURES_FALLBACK_FOLDERS: usize = 6;
 
 fn icon_is_per_file(ext: &str) -> bool {
     let mut state = PER_FILE_ICONS.lock();
@@ -1111,8 +1118,10 @@ static URL_ICONS_LOGGED: arke_core::once::Seen = arke_core::once::Seen::new();
 /// thumbnail host, as for the grid). The one the grid made for the same size is taken from the
 /// cache, the other made and kept for it, reading as the grid does (`picture_thumbnail`, taking
 /// turns on a spinning disk); laid out by [`arke_core::folder_pictures::compose`].
-/// `None` when it holds no picture. Reads the disk: background thread. Nothing is ever written
-/// but the thumbnail cache.
+/// `None` when it holds no picture of its own and none in its subfolders either (at most
+/// [`FOLDER_PICTURES_FALLBACK_FOLDERS`] of them per level, two levels deep, in name order).
+/// Reads the disk:
+/// background thread. Nothing is ever written but the thumbnail cache.
 fn folder_pictures(
     fs: &dyn arke_core::Fs,
     shell: &dyn crate::shell::Shell,
@@ -1120,35 +1129,114 @@ fn folder_pictures(
     dir: &Path,
     px: u32,
 ) -> Option<Thumbnail> {
-    #[cfg(test)]
-    FOLDER_PICTURE_READS.lock().push(dir.to_path_buf());
-    let listing = fs.read_dir(dir).ok()?;
+    let listing = read_listing(fs, dir)?;
     let mut photos = Vec::new();
-    for entry in arke_core::folder_pictures::pick(listing) {
+    for entry in arke_core::folder_pictures::pick(listing.iter().cloned().map(Ok)) {
         if photos.len() == arke_core::folder_pictures::MAX_PICTURES {
             break;
         }
-        let path = dir.join(&*entry.name);
-        let key = ThumbKey {
-            path: path.clone(),
-            modified: entry.modified,
-            size: entry.size,
-            px,
-        };
-        let photo = thumb_cache().load(&key, || {
-            if arke_core::folder_pictures::is_video(&entry) {
-                // None when the host can't be asked or Windows has no frame: the next one is
-                // taken instead.
-                return shell.video_thumbnail(&path, px.max(1)).ok().flatten();
+        photos.extend(folder_picture(fs, shell, turns, dir, &entry, px));
+    }
+    if photos.is_empty() {
+        // A folder of folders is not bare while its albums hold pictures: the first of its
+        // subfolders in name order that yields one wins, and one level deeper likewise, so a
+        // book whose pages sit in a folder of their own is not bare either. Each folder looked
+        // into costs one listing; nothing deeper is read.
+        'outer: for sub in picture_sub_folders(&listing)
+            .into_iter()
+            .take(FOLDER_PICTURES_FALLBACK_FOLDERS)
+        {
+            let sub_dir = dir.join(&*sub.name);
+            let Some(sub_listing) = read_listing(fs, &sub_dir) else {
+                continue;
+            };
+            if let Some(photo) = first_picture(fs, shell, turns, &sub_dir, &sub_listing, px) {
+                photos.push(photo);
+                break;
             }
-            let turn = turns.turn(&path);
-            picture_thumbnail(fs, &path, px.max(1), turn.as_deref())
-                .ok()?
-                .ok()
-        });
-        photos.extend(photo);
+            for subsub in picture_sub_folders(&sub_listing)
+                .into_iter()
+                .take(FOLDER_PICTURES_FALLBACK_FOLDERS)
+            {
+                let subsub_dir = sub_dir.join(&*subsub.name);
+                let Some(subsub_listing) = read_listing(fs, &subsub_dir) else {
+                    continue;
+                };
+                if let Some(photo) = first_picture(fs, shell, turns, &subsub_dir, &subsub_listing, px) {
+                    photos.push(photo);
+                    break 'outer;
+                }
+            }
+        }
     }
     arke_core::folder_pictures::compose(&photos, px)
+}
+
+/// The folders of `listing` that may hold pictures for a folder's icon, in File Explorer's name
+/// order: not hidden, and not a cloud placeholder, whose listing reading would download it.
+fn picture_sub_folders(listing: &[Entry]) -> Vec<&Entry> {
+    let mut subs: Vec<&Entry> = listing
+        .iter()
+        .filter(|e| {
+            e.kind == arke_core::EntryKind::Dir && !e.is_hidden() && !e.is_cloud_placeholder()
+        })
+        .collect();
+    subs.sort_by(|a, b| a.collation().cmp(b.collation()));
+    subs
+}
+
+/// One folder's listing as entries, or `None` when the folder cannot be read.
+fn read_listing(fs: &dyn arke_core::Fs, dir: &Path) -> Option<Vec<Entry>> {
+    #[cfg(test)]
+    FOLDER_PICTURE_READS.lock().push(dir.to_path_buf());
+    fs.read_dir(dir).ok().map(|listing| listing.filter_map(Result::ok).collect())
+}
+
+/// The first picture of `dir`'s listing that can be read: the pick's candidates in order, until
+/// one thumbnail is made. `None` when the listing holds no picture, or none reads.
+fn first_picture(
+    fs: &dyn arke_core::Fs,
+    shell: &dyn crate::shell::Shell,
+    turns: &DiskTurns,
+    dir: &Path,
+    listing: &[Entry],
+    px: u32,
+) -> Option<Thumbnail> {
+    for entry in arke_core::folder_pictures::pick(listing.iter().cloned().map(Ok)) {
+        if let Some(photo) = folder_picture(fs, shell, turns, dir, &entry, px) {
+            return Some(photo);
+        }
+    }
+    None
+}
+
+/// The picture of one file a folder's pick chose: the thumbnail the grid made for the same size,
+/// taken from the cache, or made and kept for it; a video's frame by Windows (#1001). `None` when
+/// it cannot be read, so the next candidate is taken instead.
+fn folder_picture(
+    fs: &dyn arke_core::Fs,
+    shell: &dyn crate::shell::Shell,
+    turns: &DiskTurns,
+    dir: &Path,
+    entry: &Entry,
+    px: u32,
+) -> Option<Thumbnail> {
+    let path = dir.join(&*entry.name);
+    let key = ThumbKey {
+        path: path.clone(),
+        modified: entry.modified,
+        size: entry.size,
+        px,
+    };
+    thumb_cache().load(&key, || {
+        if arke_core::folder_pictures::is_video(entry) {
+            return shell.video_thumbnail(&path, px.max(1)).ok().flatten();
+        }
+        let turn = turns.turn(&path);
+        picture_thumbnail(fs, &path, px.max(1), turn.as_deref())
+            .ok()?
+            .ok()
+    })
 }
 
 /// The default apps' icons read this run, by extension and the size asked (#280), for the system
