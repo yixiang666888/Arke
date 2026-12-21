@@ -1488,7 +1488,7 @@ fn picture_folder(name: &str, secs: u64) -> Entry {
 }
 
 /// A folder that holds pictures shows the first of them on its icon in the icons view (#324),
-/// tucked into the folder: a `folder.*` or `cover.*` first, then the pictures by name, two at
+/// tucked into the folder: a `folder.*` or `cover.*` first, then the pictures by name, one at
 /// most. Each folder's listing is read once; a folder with none keeps its plain icon; a folder
 /// with an icon of its own and an online-only cloud folder aren't read at all.
 #[gpui::test]
@@ -1566,8 +1566,8 @@ fn folders_show_the_pictures_they_hold(cx: &mut TestAppContext) {
         "drawn on the folder's icon"
     );
 
-    // Which pictures: the first two by name, and a hidden `Folder.png` before them.
-    let px = view.update(cx, |v, _| v.thumbnail_px());
+    // Which picture: the first by name, and a hidden `Folder.png` before the pictures.
+    let px = view.update(cx, |v, _| v.folder_picture_px());
     let cached = |path: &str| {
         let key = arke_core::thumb_cache::ThumbKey {
             path: PathBuf::from(path),
@@ -1577,14 +1577,14 @@ fn folders_show_the_pictures_they_hold(cx: &mut TestAppContext) {
         };
         crate::media::thumb_cache().in_memory(&key).is_some()
     };
-    assert!(cached(r"C:\album324\Trip\a.png") && cached(r"C:\album324\Trip\m.png"));
-    assert!(!cached(r"C:\album324\Trip\z.png"), "only two are made");
-    assert!(cached(r"C:\album324\Tune\Folder.png") && cached(r"C:\album324\Tune\a.png"));
-    assert!(!cached(r"C:\album324\Tune\b.png"));
+    assert!(cached(r"C:\album324\Trip\a.png"));
+    assert!(!cached(r"C:\album324\Trip\m.png"), "only one is made");
+    assert!(cached(r"C:\album324\Tune\Folder.png"));
+    assert!(!cached(r"C:\album324\Tune\a.png"));
 }
 
-/// #1001: a folder of videos shows their frames on its icon, made by Windows like the grid's; a
-/// video Windows has no frame for is passed over for the next one.
+/// #1001: a folder of videos shows a frame on its icon, made by Windows like the grid's; a video
+/// Windows has no frame for is passed over for the next one.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn folders_of_videos_show_their_frames(cx: &mut TestAppContext) {
@@ -1593,9 +1593,9 @@ fn folders_of_videos_show_their_frames(cx: &mut TestAppContext) {
     fs.insert_dir(
         r"C:\videos1001\Clips",
         vec![
-            file("alpha.mkv", 100),
             file("broken.mp4", 100),
             file("clip.mov", 100),
+            file("zeta.mkv", 100),
             file("notes.txt", 10),
         ],
     );
@@ -1614,11 +1614,10 @@ fn folders_of_videos_show_their_frames(cx: &mut TestAppContext) {
     assert_eq!(
         asked,
         [
-            PathBuf::from(r"C:\videos1001\Clips\alpha.mkv"),
             PathBuf::from(r"C:\videos1001\Clips\broken.mp4"),
             PathBuf::from(r"C:\videos1001\Clips\clip.mov"),
         ],
-        "by name, until two frames are made"
+        "by name, until one frame is made; the one with none is passed over"
     );
     assert!(cx.debug_bounds("folder-pictures").is_some());
 }

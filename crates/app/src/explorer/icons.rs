@@ -508,6 +508,16 @@ impl Explorer {
     pub(crate) fn thumbnail_px(&self) -> u32 {
         arke_core::thumbs::source_size(f32::from(self.tile().image), self.measured.ui_scale)
     }
+
+    /// Decode size for the pictures composed onto a folder's icon: the folder glyph is drawn at
+    /// [`cells::folder_icon_size`](crate::explorer::view::cells::folder_icon_size), which fills the
+    /// tile's picture area, so its print is decoded at that size — as sharp as the folder around it.
+    pub(crate) fn folder_picture_px(&self) -> u32 {
+        arke_core::thumbs::source_size(
+            f32::from(crate::explorer::view::cells::folder_icon_size(self.tile().image)),
+            self.measured.ui_scale,
+        )
+    }
 }
 
 #[cfg(test)]

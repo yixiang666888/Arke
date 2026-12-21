@@ -718,6 +718,7 @@ impl Explorer {
                         entry,
                         theme::icon(),
                         theme::icon(),
+                        theme::icon(),
                         self.measured.ui_scale,
                     ))
                     .child(div().flex_1().min_w_0().truncate().child(decor.name_text()))

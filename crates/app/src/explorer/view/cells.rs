@@ -628,10 +628,22 @@ pub(super) fn own_visual(
         .into_any_element()
 }
 
+/// The folder glyph's height in sixteenths of its drawn square: the folder-lg artwork from the
+/// print's peek at y=1.6 (the folder's own tab starts at y=2.3) down to the front flap's bottom at
+/// y=14.
+const FOLDER_GLYPH_HEIGHT: f32 = 12.4 / 16.;
+
+/// The size a folder's icon is drawn at in a tile whose picture area is `image` wide, so the glyph —
+/// [`FOLDER_GLYPH_HEIGHT`] of the drawn square tall — fills that area's height: the icon reaches
+/// the tile's edges the way a thumbnail does, instead of sitting small in the middle of it.
+pub(crate) fn folder_icon_size(image: Pixels) -> Pixels {
+    px(f32::from(image) / FOLDER_GLYPH_HEIGHT)
+}
+
 /// A folder holding pictures in the icons view (#324): the large folder icon with its pictures,
-/// two small prints on a transparent square (`pictures`, made by the media cache), between the
-/// folder's back and its front flap, so they look tucked into it. They replace the sheet of paper
-/// the plain large folder shows.
+/// a single print as wide as the folder on a transparent square (`pictures`, made by the media
+/// cache), between the folder's back and its front flap, so it looks tucked into it. It replaces
+/// the sheet of paper the plain large folder shows.
 pub(crate) fn folder_with_pictures(pictures: Arc<RenderImage>, size: Pixels) -> AnyElement {
     let layer = |icon: Icon, color: gpui::Rgba| {
         svg()

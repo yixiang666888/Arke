@@ -30,8 +30,8 @@ use super::super::{
 };
 use super::accept_drops_into;
 use super::cells::{
-    KnownHere, NamePress, RenamePlace, copy_flash, date_cell, hit_location, kind_icon,
-    lists_shares, location_box, name_cell, names_in, rename_box_h, row_wash, size_cell,
+    KnownHere, NamePress, RenamePlace, copy_flash, date_cell, folder_icon_size, hit_location,
+    kind_icon, lists_shares, location_box, name_cell, names_in, rename_box_h, row_wash, size_cell,
     video_badge,
 };
 use super::decor::{Decoration, Marks};
@@ -604,6 +604,7 @@ impl Explorer {
                                     entry,
                                     theme::icon(),
                                     theme::icon(),
+                                    theme::icon(),
                                     self.measured.ui_scale,
                                 ),
                                 cx,
@@ -641,10 +642,13 @@ impl Explorer {
         let thumb_px = (thumbnails && self.display.show_thumbnails).then(|| self.thumbnail_px());
         // A folder shows the pictures it holds (#324) in the icons view from medium icons up, with
         // thumbnails on, and only on local disks: it reads the folder, which a network share or a
-        // cloud folder must not be made to do for every subfolder shown.
+        // cloud folder must not be made to do for every subfolder shown. Composed at the size the
+        // folder icon is drawn at ([`folder_icon_size`]), so the print stays as sharp as the folder
+        // around it.
         let folder_px = thumb_px
             .filter(|_| self.icons.size >= crate::explorer::IconSize::MEDIUM)
-            .filter(|_| self.media_is_local(&dir, cx));
+            .filter(|_| self.media_is_local(&dir, cx))
+            .map(|_| self.folder_picture_px());
         // Known folders (Desktop, Downloads...) show their own icon instead (#915). Those found by
         // their desktop.ini are marked folders, which show none anyway.
         let known = folder_px.map(|_| KnownHere::new(&dir, &self.known));
@@ -1063,6 +1067,7 @@ impl Explorer {
                                         entry,
                                         tile.image,
                                         tile.icon,
+                                        folder_icon_size(tile.image),
                                         self.measured.ui_scale,
                                     ))
                                     .children(play),
@@ -1606,6 +1611,7 @@ impl Explorer {
                     .children(check)
                     .child(decor.visual(
                         entry,
+                        theme::icon(),
                         theme::icon(),
                         theme::icon(),
                         self.measured.ui_scale,
