@@ -74,9 +74,10 @@ pub(super) fn scrollbar_gutter() -> gpui::Pixels {
 /// left of the first one, and the extra space between two columns. The sides stay the same
 /// (#854). As many columns fit as with a scrollbar's width each side (so the overlay scrollbar
 /// never covers a tile); what they leave over first widens the sides to the list's inset, where
-/// Details rows start (#448), then goes between the columns, up to a quarter tile each, rather
-/// than to the sides, where it made the margins up to half a tile wider than File Explorer's.
-/// Only what is left beyond that is shared by the sides.
+/// Details rows start (#448), then goes between the columns, up to an eighth of a tile each —
+/// a quarter tile left a wide seam between neighbouring pictures — rather than to the sides,
+/// where it made the margins up to half a tile wider than File Explorer's. Only what is left
+/// beyond that is shared by the sides.
 pub(crate) fn grid_columns(
     width: gpui::Pixels,
     tile: gpui::Pixels,
@@ -91,7 +92,7 @@ pub(crate) fn grid_columns(
         .floor();
     let spare = spare - pad * 2.;
     let gap = if cols > 1 {
-        (spare / (cols - 1) as f32).min(tile / 4.).floor()
+        (spare / (cols - 1) as f32).min(tile / 8.).floor()
     } else {
         px(0.)
     };

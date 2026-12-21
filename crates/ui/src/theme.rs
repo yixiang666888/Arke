@@ -480,7 +480,8 @@ pub struct Tile {
 }
 
 // Height is the image area plus two lines of 12 px file name plus padding (52); both lines must
-// fit. Width leaves the name 28 px more than the image, with a floor so short names still fit.
+// fit. Width leaves the name more than the image: 36 and 32 px on the two small stops, 16 px from
+// Large up, where a tile's left/right slack is a slim 8 px a side around the picture.
 /// Small icons.
 pub const TILE_SMALL: Tile = Tile {
     w: px(84.),
@@ -497,21 +498,21 @@ pub const TILE_MEDIUM: Tile = Tile {
 };
 /// Large icons (the default).
 pub const TILE_LARGE: Tile = Tile {
-    w: px(116.),
+    w: px(104.),
     h: px(140.),
     image: px(88.),
     icon: px(80.),
 };
 /// Extra large icons.
 pub const TILE_XL: Tile = Tile {
-    w: px(220.),
+    w: px(208.),
     h: px(244.),
     image: px(192.),
     icon: px(128.),
 };
 /// The largest icons, past extra large (slider or Ctrl+wheel only).
 pub const TILE_LARGEST: Tile = Tile {
-    w: px(284.),
+    w: px(272.),
     h: px(308.),
     image: px(256.),
     icon: px(160.),
