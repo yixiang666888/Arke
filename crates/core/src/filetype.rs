@@ -109,6 +109,20 @@ pub fn mostly_media(entries: &[Entry]) -> bool {
     media >= MIN && media * 2 > seen
 }
 
+/// Whether a folder holding `entries` is all pictures and videos, so its listing is a photo
+/// wall's material: at least five items and every one of them a picture or video (as in
+/// [`mostly_media`]: a few items say little, and a view that changes for them surprises more
+/// than it helps). Subfolders void the claim — a folder with albums of its own is left to the
+/// defaults and to [`mostly_media`] — and one with no file of its own would leave the wall
+/// empty anyway. Scanned whole, since one stray item breaks the claim and a sample could miss it.
+pub fn all_media(entries: &[Entry]) -> bool {
+    const MIN: usize = 5;
+    entries.len() >= MIN
+        && entries
+            .iter()
+            .all(|entry| matches!(file_kind(entry), FileKind::Image | FileKind::Video))
+}
+
 /// Category for a lowercase extension without the dot.
 pub fn kind_for_extension(ext: &str) -> FileKind {
     match ext {
@@ -1112,6 +1126,54 @@ mod tests {
         assert!(mostly_media(&big));
         big.extend((0..30_000).map(|i| file(&format!("{i}.doc"), 1)));
         assert!(!mostly_media(&big));
+    }
+
+    /// At least five items, every one a picture or video; subfolders void the claim.
+    #[test]
+    fn all_media_needs_every_file_a_picture_or_video() {
+        let named = |names: &[&str]| -> Vec<Entry> {
+            names
+                .iter()
+                .map(|n| {
+                    if n.ends_with('/') {
+                        Entry::new(n.trim_end_matches('/'), EntryKind::Dir, 0, None, 0)
+                    } else {
+                        file(n, 1)
+                    }
+                })
+                .collect()
+        };
+        assert!(all_media(&named(&[
+            "a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.mp4"
+        ])));
+        assert!(!all_media(&named(&[
+            "a.jpg",
+            "b.jpg",
+            "c.jpg",
+            "d.jpg",
+            "e.jpg",
+            "notes.txt"
+        ])));
+        assert!(
+            !all_media(&named(&[
+                "a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.mp4", "albums/"
+            ])),
+            "subfolders void it"
+        );
+        assert!(
+            !all_media(&named(&["a.jpg", "b.jpg", "c.jpg", "d.jpg"])),
+            "too few"
+        );
+        assert!(
+            !all_media(&named(&["albums/", "deeper/"])),
+            "no file of its own"
+        );
+        assert!(!all_media(&[]));
+        // A big folder is scanned whole: one stray file breaks the claim.
+        let mut big: Vec<Entry> = (0..20_000).map(|i| file(&format!("{i}.png"), 1)).collect();
+        assert!(all_media(&big));
+        big.push(file("cover.docx", 1));
+        assert!(!all_media(&big));
     }
 
     #[test]
