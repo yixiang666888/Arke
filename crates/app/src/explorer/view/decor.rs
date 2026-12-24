@@ -520,12 +520,15 @@ impl Decoration {
 
     /// The item's icon, `icon` wide, or its thumbnail, `image` wide, on a display scaled by
     /// `scale`: with the shortcut arrow of a symlink or junction, and the icon of the app that
-    /// opens it on one of Arke's own type icons (#280).
+    /// opens it on one of Arke's own type icons (#280). A folder's own glyph — with its pictures
+    /// or plain — is drawn at `folders`, the size that fills the tile's picture area, so it reaches
+    /// the tile's edges like a thumbnail instead of sitting small in the middle of it.
     pub(in crate::explorer) fn visual(
         &self,
         entry: &Entry,
         image: Pixels,
         icon: Pixels,
+        folders: Pixels,
         scale: f32,
     ) -> AnyElement {
         let arrow = self.link || self.shows_target();
@@ -538,11 +541,14 @@ impl Decoration {
         };
         let visual = match &self.icon {
             ItemIcon::Share => crate::assets::tinted(Icon::NetDrive, icon, theme::text_muted()),
-            ItemIcon::Pictures(pictures) => folder_with_pictures(Arc::clone(pictures), icon),
+            ItemIcon::Pictures(pictures) => folder_with_pictures(Arc::clone(pictures), folders),
             ItemIcon::Known(kind) => known_visual(entry, *kind, icon),
             ItemIcon::Own(own) => own_visual(Arc::clone(own), image, icon, scale),
             ItemIcon::OwnIcon(own) => file_icon(Arc::clone(own), image),
             ItemIcon::Target(target) => entry_icon(target, icon),
+            ItemIcon::Type if entry.kind == arke_core::EntryKind::Dir => {
+                entry_icon(entry, folders)
+            }
             ItemIcon::Type => entry_icon(entry, icon),
         };
         let visual = if arrow {

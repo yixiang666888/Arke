@@ -541,8 +541,9 @@ const DEVICE_PX: u32 = 384;
 /// The layout of the prints on a folder's icon ([`arke_core::folder_pictures`]), part of the key
 /// its picture is kept under in the thumbnail cache: raised when the layout changes, so a picture
 /// kept on disk by an older version isn't shown. 0 was #324's smaller prints; 1 the bigger ones
-/// that videos may show in (#1001); 2 has the type of a file where there is no picture (#2185).
-const FOLDER_PICTURES_LAYOUT: u64 = 2;
+/// that videos may show in (#1001); 2 has the type of a file where there is no picture (#2185);
+/// 3 a single picture, as wide as the folder.
+const FOLDER_PICTURES_LAYOUT: u64 = 3;
 
 /// Added to the size in the key of a picture that Windows' thumbnail providers made (not of a
 /// video or music: those have no transparency), above any real file size: up to 0.14.1 a see-through

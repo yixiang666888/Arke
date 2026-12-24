@@ -405,9 +405,9 @@ impl Explorer {
                 } else {
                     own_icon(state.size, icon)
                 };
-                icon_body(decor.visual(entry, own, icon, scale), name_room())
+                icon_body(decor.visual(entry, own, icon, icon, scale), name_room())
             }
-            None => icon_body(decor.visual(entry, icon, icon, scale), theme::s_20()),
+            None => icon_body(decor.visual(entry, icon, icon, icon, scale), theme::s_20()),
         };
         let arrow = picture.and_then(|_| decor.arrow_on_picture(icon));
         // A picture's name shows when hovered (or always while it is renamed); anything else's

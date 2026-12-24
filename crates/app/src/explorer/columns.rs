@@ -770,6 +770,7 @@ impl Explorer {
                         entry,
                         theme::icon(),
                         theme::icon(),
+                        theme::icon(),
                         self.measured.ui_scale,
                     ))
                     .child(
