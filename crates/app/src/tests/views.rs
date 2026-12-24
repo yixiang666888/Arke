@@ -1749,7 +1749,7 @@ fn the_icon_grid_has_equal_margins_and_clicks_still_hit_tiles(cx: &mut TestAppCo
             );
             // The margins are measured to the picture, centered in its tile.
             let inset = (tile_w - start_tile.size.width) / 2.;
-            if gap < (tile_w / 4.).floor() {
+            if gap < (tile_w / 8.).floor() {
                 assert!(
                     right <= crate::theme::list_inset() + inset + px(cols as f32),
                     "{width} px, {keys}: {cols} columns, gap {gap:?}, right margin {right:?}, \
@@ -1780,25 +1780,26 @@ fn the_icon_grid_has_equal_margins_and_clicks_still_hit_tiles(cx: &mut TestAppCo
 
 /// As many columns as with a scrollbar's width each side (12 px at 100%); what they leave over
 /// widens the sides to the list's inset (16 px at standard spacing, where Details rows start),
-/// then goes between the columns, up to a quarter tile each, and only the rest to the sides.
+/// then goes between the columns, up to an eighth of a tile each, and only the rest to the sides.
 #[test]
 fn the_icon_grid_spreads_its_spare_room_between_columns() {
     use crate::explorer::grid_columns;
     assert_eq!(crate::theme::list_inset(), px(16.), "standard spacing");
-    // The ARM measurement: 8 large tiles in 1030 px. Before, 39 px went to each side.
-    assert_eq!(grid_columns(px(1030.), px(116.)), (8, px(16.), px(10.)));
+    // A 1030 px pane at the Large stop: nine 104 px tiles, 7 px between columns and 19 px at
+    // each side.
+    assert_eq!(grid_columns(px(1030.), px(104.)), (9, px(19.), px(7.)));
     // Just room for 4: still 4 columns (the inset never costs one), on the scrollbar's width.
-    assert_eq!(grid_columns(px(24. + 4. * 116. + 1.), px(116.)).0, 4);
+    assert_eq!(grid_columns(px(24. + 4. * 104. + 1.), px(104.)).0, 4);
     // Exactly full: no gap, the scrollbar's width each side.
     assert_eq!(
         grid_columns(px(24. + 3. * 100.), px(100.)),
         (3, px(12.), px(0.))
     );
-    // Two columns nearly a third wide over: the inset, a quarter tile between them, the rest to
-    // the sides.
+    // Two columns nearly a third wide over: the inset, an eighth of a tile between them, the rest
+    // to the sides.
     assert_eq!(
         grid_columns(px(24. + 298.), px(100.)),
-        (2, px(16. + 32.), px(25.))
+        (2, px(16. + 39.), px(12.))
     );
     // One column: centered.
     assert_eq!(

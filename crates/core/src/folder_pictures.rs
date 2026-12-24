@@ -116,8 +116,8 @@ pub fn is_video(entry: &Entry) -> bool {
 }
 
 /// A print's place on the folder icon, in sixteenths of its side: left, top, right, bottom. The
-/// folder's front flap (see `folder-lg-front.svg`) starts at 6.3, so the top of a print shows
-/// above it; the rest is under the flap. The folder's back spans 1.5 to 14.5 across and starts at
+/// folder's front flap (see `folder-lg-front.svg`) starts at 10.01, so nearly all of a print shows
+/// above it, with only its bottom edge tucked under. The folder's back spans 1.5 to 14.5 across and starts at
 /// 2.3 (its tab), so a print spanning the same sides is as wide as the folder and rises a little
 /// above its top, as a paper tucked into a folder does: large enough to make out what it shows
 /// (#1001).
