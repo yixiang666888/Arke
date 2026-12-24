@@ -1785,10 +1785,11 @@ fn picture_folder(name: &str, secs: u64) -> Entry {
 }
 
 /// A folder that holds pictures shows the first of them on its icon in the icons view (#324),
-/// tucked into the folder: a `folder.*` or `cover.*` first, then the pictures by name, two at
+/// tucked into the folder: a `folder.*` or `cover.*` first, then the pictures by name, one at
 /// most. Each folder's listing is read once; one with none shows the type of a file in it, one
-/// with nothing in it is drawn empty (#2185), and one with only folders keeps its plain icon; a
-/// folder with an icon of its own and an online-only cloud folder aren't read at all.
+/// with nothing in it is drawn empty (#2185), and one with only folders borrows from them (here
+/// `more` can't be read, so it keeps its plain icon); a folder with an icon of its own and an
+/// online-only cloud folder aren't read at all.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn folders_show_the_pictures_they_hold(cx: &mut TestAppContext) {
@@ -1856,19 +1857,21 @@ fn folders_show_the_pictures_they_hold(cx: &mut TestAppContext) {
         [
             PathBuf::from(r"C:\album324\Empty"),
             PathBuf::from(r"C:\album324\Folders"),
+            PathBuf::from(r"C:\album324\Folders\more"),
             PathBuf::from(r"C:\album324\Text"),
             PathBuf::from(r"C:\album324\Trip"),
             PathBuf::from(r"C:\album324\Tune"),
         ],
-        "each plain folder once; never the cloud folder or the one with its own icon"
+        "each plain folder once, plus the borrow attempt into Folders\\more; never the cloud \
+         folder or the one with its own icon"
     );
     assert!(
         cx.debug_bounds("folder-pictures").is_some(),
         "drawn on the folder's icon"
     );
 
-    // Which pictures: the first two by name, and a hidden `Folder.png` before them.
-    let px = view.update(cx, |v, _| v.thumbnail_px());
+    // Which picture: the first by name, and a hidden `Folder.png` before the pictures.
+    let px = view.update(cx, |v, _| v.folder_picture_px());
     let cached = |path: &str| {
         let key = arke_core::thumb_cache::ThumbKey {
             path: PathBuf::from(path),
@@ -1878,14 +1881,82 @@ fn folders_show_the_pictures_they_hold(cx: &mut TestAppContext) {
         };
         crate::media::thumb_cache().in_memory(&key).is_some()
     };
-    assert!(cached(r"C:\album324\Trip\a.png") && cached(r"C:\album324\Trip\m.png"));
-    assert!(!cached(r"C:\album324\Trip\z.png"), "only two are made");
-    assert!(cached(r"C:\album324\Tune\Folder.png") && cached(r"C:\album324\Tune\a.png"));
-    assert!(!cached(r"C:\album324\Tune\b.png"));
+    assert!(cached(r"C:\album324\Trip\a.png"));
+    assert!(!cached(r"C:\album324\Trip\m.png"), "only one is made");
+    assert!(cached(r"C:\album324\Tune\Folder.png"));
+    assert!(!cached(r"C:\album324\Tune\a.png"));
 }
 
-/// #1001: a folder of videos shows their frames on its icon, made by Windows like the grid's; a
-/// video Windows has no frame for is passed over for the next one.
+/// A folder holding only folders borrows the picture of the first of its subfolders that holds
+/// one (File Explorer's name order), and one level deeper likewise: a book whose pages sit in a
+/// folder of their own is not bare either. Each folder looked into costs one listing; a picture
+/// three levels down is still out of reach, and its folder is never read for it.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_folder_of_only_folders_borrows_two_levels_down(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    let plain = |name: &str| Entry::new(name, EntryKind::Dir, 0, None, 0x10);
+    fs.insert_dir(
+        r"C:\depth2",
+        vec![plain("Borrow"), plain("Box"), plain("Far")],
+    );
+    fs.insert_dir(r"C:\depth2\Borrow", vec![plain("Snap")]);
+    fs.insert_dir(r"C:\depth2\Borrow\Snap", vec![file("b.png", 100)]);
+    fs.insert_dir(r"C:\depth2\Box", vec![plain("Deep")]);
+    fs.insert_dir(r"C:\depth2\Box\Deep", vec![plain("Inner")]);
+    fs.insert_dir(r"C:\depth2\Box\Deep\Inner", vec![file("a.png", 100)]);
+    fs.insert_dir(r"C:\depth2\Far", vec![plain("A")]);
+    fs.insert_dir(r"C:\depth2\Far\A", vec![plain("B")]);
+    fs.insert_dir(r"C:\depth2\Far\A\B", vec![plain("C")]);
+    fs.insert_dir(r"C:\depth2\Far\A\B\C", vec![file("c.png", 100)]);
+    fs.set_content(r"C:\depth2\Borrow\Snap\b.png", png_bytes(60, 40));
+    fs.set_content(r"C:\depth2\Box\Deep\Inner\a.png", png_bytes(60, 40));
+    fs.set_content(r"C:\depth2\Far\A\B\C\c.png", png_bytes(60, 40));
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, Arc::clone(&fs), shell, r"C:\depth2");
+    wait_until(cx, &view, "load", loaded(r"C:\depth2"));
+
+    cx.simulate_keystrokes("ctrl-shift-2");
+    draw_until(cx, "the borrowed pictures", |cx| {
+        view.update(cx, |v, cx| v.media.read(cx).loaded().len()) == 2
+    });
+    draw_frames(cx, 20);
+    let mut borrowed: Vec<String> = view
+        .update(cx, |v, cx| v.media.read(cx).loaded())
+        .into_iter()
+        .map(|(path, _)| path.display().to_string())
+        .collect();
+    borrowed.sort();
+    assert_eq!(
+        borrowed,
+        [
+            r"C:\depth2\Borrow".to_string(),
+            r"C:\depth2\Box".to_string(),
+        ],
+        "Borrow at depth 1, Box at depth 2, Far still bare"
+    );
+    assert_eq!(
+        picture_reads("C:\\depth2"),
+        [
+            PathBuf::from(r"C:\depth2\Borrow"),
+            PathBuf::from(r"C:\depth2\Borrow\Snap"),
+            PathBuf::from(r"C:\depth2\Box"),
+            PathBuf::from(r"C:\depth2\Box\Deep"),
+            PathBuf::from(r"C:\depth2\Box\Deep\Inner"),
+            PathBuf::from(r"C:\depth2\Far"),
+            PathBuf::from(r"C:\depth2\Far\A"),
+            PathBuf::from(r"C:\depth2\Far\A\B"),
+        ],
+        "Far stops at B: the C listing is never read for it"
+    );
+    assert!(
+        cx.debug_bounds("folder-pictures").is_some(),
+        "drawn on the folder's icon"
+    );
+}
+
+/// #1001: a folder of videos shows a frame on its icon, made by Windows like the grid's; a video
+/// Windows has no frame for is passed over for the next one.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn folders_of_videos_show_their_frames(cx: &mut TestAppContext) {
@@ -1894,9 +1965,9 @@ fn folders_of_videos_show_their_frames(cx: &mut TestAppContext) {
     fs.insert_dir(
         r"C:\videos1001\Clips",
         vec![
-            file("alpha.mkv", 100),
             file("broken.mp4", 100),
             file("clip.mov", 100),
+            file("zeta.mkv", 100),
             file("notes.txt", 10),
         ],
     );
@@ -1915,11 +1986,10 @@ fn folders_of_videos_show_their_frames(cx: &mut TestAppContext) {
     assert_eq!(
         asked,
         [
-            PathBuf::from(r"C:\videos1001\Clips\alpha.mkv"),
             PathBuf::from(r"C:\videos1001\Clips\broken.mp4"),
             PathBuf::from(r"C:\videos1001\Clips\clip.mov"),
         ],
-        "by name, until two frames are made"
+        "by name, until one frame is made; the one with none is passed over"
     );
     assert!(cx.debug_bounds("folder-pictures").is_some());
 }

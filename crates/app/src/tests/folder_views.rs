@@ -263,6 +263,7 @@ fn the_default_size_reaches_picture_folders_and_leaves_sizes_picked(cx: &mut Tes
     use crate::explorer::IconSize;
     let pictures: Vec<Entry> = (0..6)
         .map(|i| file(&format!("IMG_{i:04}.jpg"), 10))
+        .chain([file("notes.txt", 1)])
         .collect();
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\photos", pictures);
@@ -885,6 +886,81 @@ fn picture_folders_open_in_icons(cx: &mut TestAppContext) {
     );
     go(&view, cx, r"C:\docs");
     go(&view, cx, r"C:\mine");
+    cx.run_until_parked();
+    assert_eq!(
+        view_mode(&view, cx),
+        ViewMode::Details,
+        "the view picked there wins"
+    );
+}
+
+/// A folder whose items are all pictures and videos, and which holds no subfolders, opens in
+/// Photos when nothing of its own is remembered there: a subfolder voids the rule, one stray
+/// file does, and a view picked there wins.
+#[gpui::test]
+fn picture_only_folders_open_in_photos(cx: &mut TestAppContext) {
+    use crate::explorer::IconSize;
+    let pictures: Vec<Entry> = (0..6)
+        .map(|i| file(&format!("IMG_{i:04}.jpg"), 10))
+        .collect();
+    let mut mixed = pictures.clone();
+    mixed.push(file("notes.txt", 1));
+    let mut shelf = pictures.clone();
+    shelf.push(dir("albums"));
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\wall", pictures.clone());
+    fs.insert_dir(r"C:\shelf", shelf);
+    fs.insert_dir(r"C:\shelf\albums", pictures);
+    fs.insert_dir(r"C:\mixed", mixed);
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\mixed");
+    wait_until(cx, &view, "icons for mostly pictures", |v| {
+        v.view_mode == ViewMode::Icons
+    });
+
+    go(&view, cx, r"C:\shelf");
+    wait_until(cx, &view, "a subfolder voids the rule", |v| {
+        v.view_mode == ViewMode::Icons
+    });
+    go(&view, cx, r"C:\shelf\albums");
+    wait_until(cx, &view, "photos in the album", |v| {
+        v.view_mode == ViewMode::Photos
+    });
+
+    go(&view, cx, r"C:\wall");
+    wait_until(cx, &view, "photos for pictures", |v| {
+        v.view_mode == ViewMode::Photos
+    });
+    assert_eq!(remembered(cx, r"C:\wall"), None, "decided, not recorded");
+    let size =
+        |view: &Entity<Explorer>, cx: &mut VisualTestContext| view.update(cx, |v, _| v.icons.size);
+    assert_eq!(
+        size(&view, cx),
+        IconSize::LARGE,
+        "the default size reaches it"
+    );
+    change_settings(cx, |s| s.default_icon_size = IconSize::SMALL);
+    assert_eq!(
+        view_mode(&view, cx),
+        ViewMode::Photos,
+        "still for its pictures"
+    );
+    assert_eq!(size(&view, cx), IconSize::SMALL, "at the new default size");
+    go(&view, cx, r"C:\mixed");
+    wait_until(cx, &view, "icons for the stray file", |v| {
+        v.view_mode == ViewMode::Icons
+    });
+
+    go(&view, cx, r"C:\wall");
+    wait_until(cx, &view, "photos once more", |v| {
+        v.view_mode == ViewMode::Photos
+    });
+    cx.simulate_keystrokes("ctrl-shift-6");
+    assert_eq!(
+        remembered(cx, r"C:\wall").map(|v| v.view),
+        Some(ViewMode::Details)
+    );
+    go(&view, cx, r"C:\mixed");
+    go(&view, cx, r"C:\wall");
     cx.run_until_parked();
     assert_eq!(
         view_mode(&view, cx),
